@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CheckAI — YouTube AI Detector</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    html, body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji"; }
+    .glass { backdrop-filter: blur(8px); background: rgba(255,255,255,0.75); }
+    .score-ring { transition: stroke-dashoffset .6s cubic-bezier(.4,0,.2,1); }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 text-slate-800">
+  <header class="sticky top-0 z-30 border-b border-slate-200/70 bg-white/70 backdrop-blur">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-2xl bg-slate-900 text-white grid place-items-center text-lg font-bold">AI</div>
+        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">CheckAI</h1>
+        <span class="ml-2 text-xs px-2 py-1 rounded-full bg-slate-900/5 text-slate-600">beta</span>
+      </div>
+      <button id="openSettings" class="text-sm px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50">Settings</button>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-8">
+    <section class="grid lg:grid-cols-5 gap-6">
+      <!-- Left column: Input and results -->
+      <div class="lg:col-span-3 space-y-4">
+        <div class="glass rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200">
+          <label for="ytUrl" class="block text-sm font-medium text-slate-700">Paste a YouTube link</label>
+          <div class="mt-2 flex gap-2">
+            <input id="ytUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." class="flex-1 rounded-2xl border border-slate-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-slate-400" />
+            <button id="analyzeBtn" class="rounded-2xl bg-slate-900 text-white px-5 py-3 font-semibold hover:bg-slate-800">Check</button>
+          </div>
+          <p class="mt-2 text-xs text-slate-500">No upload needed. We analyze public metadata and signals; accuracy improves if you add a YouTube API key in Settings.</p>
+        </div>
+
+        <div id="resultCard" class="hidden glass rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200">
+          <div class="flex items-start gap-4">
+            <div class="relative w-24 h-24">
+              <svg viewBox="0 0 120 120" class="w-24 h-24 -rotate-90">
+                <circle cx="60" cy="60" r="52" stroke="#e5e7eb" stroke-width="12" fill="none"></circle>
+                <circle id="scoreArc" cx="60" cy="60" r="52" stroke="#0f172a" stroke-width="12" fill="none" stroke-linecap="round" class="score-ring" stroke-dasharray="327" stroke-dashoffset="327"></circle>
+              </svg>
+              <div class="absolute inset-0 grid place-items-center">
+                <div>
+                  <div id="scorePct" class="text-2xl font-extrabold text-slate-900 text-center">—</div>
+                  <div class="text-[10px] text-slate-500 text-center">AI-likeness</div>
+                </div>
+              </div>
+            </div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <span id="verdictBadge" class="inline-flex items-center gap-2 text-xs font-semibold px-2.5 py-1.5 rounded-full bg-slate-900 text-white">Result</span>
+                <span id="confidenceBadge" class="text-xs px-2 py-1 rounded-full bg-slate-900/5 text-slate-600">confidence: —</span>
+              </div>
+              <h3 id="videoTitle" class="mt-2 text-lg font-bold line-clamp-2"></h3>
+              <p id="videoMeta" class="text-sm text-slate-600"></p>
+              <div id="signals" class="mt-3 text-sm text-slate-700"></div>
+            </div>
+          </div>
+
+          <div id="playerWrap" class="mt-4 hidden rounded-2xl overflow-hidden border border-slate-200">
+            <iframe id="ytIframe" width="100%" height="360" src="" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right column: Tips & how it works -->
+      <aside class="lg:col-span-2 space-y-4">
+        <div class="glass rounded-3xl p-5 shadow-sm border border-slate-200">
+          <h2 class="text-sm font-bold text-slate-900">How it works (MVP)</h2>
+          <ul class="mt-2 text-sm text-slate-700 list-disc pl-5 space-y-1">
+            <li>Parses the URL and fetches public metadata (title, channel, thumbnails). If you add a YouTube Data API key, it also fetches description and tags.</li>
+            <li>Scores AI-likeness based on transparent rules (keywords like "AI generated", "voice clone", "deepfake", tool names, disclaimers, etc.).</li>
+            <li>Shows an explanation of which signals drove the verdict. No black boxes.</li>
+          </ul>
+          <p class="mt-2 text-xs text-slate-500">This is a heuristic prototype. For production, add a backend for transcript & audio analysis (TTS cues) and model-based detection.</p>
+        </div>
+
+        <div class="glass rounded-3xl p-5 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-bold">Privacy</h3>
+          <p class="mt-1 text-sm text-slate-700">All checks run in your browser except optional metadata fetch from YouTube. No links are stored.</p>
+        </div>
+
+        <div class="glass rounded-3xl p-5 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-bold">Next steps</h3>
+          <ol class="mt-2 list-decimal pl-5 space-y-1 text-sm">
+            <li>Add a lightweight backend (Flask/Express) to fetch transcripts and run TTS/deepfake models.</li>
+            <li>Cache results and add a shareable report link.</li>
+            <li>Let users submit corrections to improve the ruleset.</li>
+          </ol>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Settings modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 grid place-items-center p-4">
+    <div class="absolute inset-0 bg-slate-900/30" data-close></div>
+    <div class="relative w-full max-w-lg rounded-3xl bg-white p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Settings</h3>
+        <button class="text-slate-500 hover:text-slate-700" data-close>&times;</button>
+      </div>
+      <div class="mt-4 space-y-3">
+        <label class="block">
+          <span class="text-sm font-medium">YouTube Data API Key (optional)</span>
+          <input id="ytApiKey" type="password" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" placeholder="AIza..." />
+          <p class="text-xs text-slate-500 mt-1">Stored locally in your browser (localStorage). Used to fetch description & tags for better accuracy.</p>
+        </label>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button class="px-3 py-2 rounded-xl border" data-close>Cancel</button>
+          <button id="saveSettings" class="px-3 py-2 rounded-xl bg-slate-900 text-white">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="max-w-5xl mx-auto px-4 pb-10 text-center text-xs text-slate-500">
+    <hr class="my-6 border-slate-200" />
+    <p>© <span id="year"></span> CheckAI — heuristic demo. Not definitive proof. Always verify important content.</p>
+  </footer>
+
+  <script>
+    // ---------- Utilities ----------
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+    function parseYouTubeId(url) {
+      try {
+        const u = new URL(url);
+        if (u.hostname.includes('youtu.be')) return u.pathname.slice(1);
+        if (u.hostname.includes('youtube.com')) {
+          if (u.searchParams.get('v')) return u.searchParams.get('v');
+          const path = u.pathname.split('/');
+          const i = path.indexOf('shorts');
+          if (i >= 0) return path[i + 1];
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+    function setScore(pct) {
+      const circleLen = 2 * Math.PI * 52; // r=52
+      const offset = circleLen - (pct/100) * circleLen;
+      const arc = document.getElementById('scoreArc');
+      arc.setAttribute('stroke-dasharray', circleLen);
+      arc.style.strokeDashoffset = offset;
+      document.getElementById('scorePct').textContent = Math.round(pct) + '%';
+    }
+
+    function verdictFromScore(score) {
+      if (score >= 70) return { label: 'Likely AI-generated', tone: 'bg-rose-600 text-white' };
+      if (score >= 45) return { label: 'Uncertain — mixed signals', tone: 'bg-amber-500 text-white' };
+      return { label: 'Likely human-made', tone: 'bg-emerald-600 text-white' };
+    }
+
+    // ---------- Heuristic rules ----------
+    const AI_POSITIVE = [
+      'ai generated','ai-generated','this video was generated by ai','synthetic media','deepfake','voice clone','voice-clone','t2i','t2v','text-to-video','text to video','text-to-speech','text to speech','tts','synthesia','heygen','elevenlabs','revoicer','sora','pika','runway gen','lava','midjourney','stable video','gen-3','sdxl','kyutai','luma','veo','genmo','invideo ai','capcut ai','d-id', 'wav2lip', 'face swap', 'faceswap'
+    ];
+    const AI_NEGATIVE = [
+      'filmed on','behind the scenes','bts','making of','shot on','camera test','raw footage','vlog','livestream','live stream','gameplay live','interview','press conference'
+    ];
+
+    function scoreFromText(text) {
+      const t = (text || '').toLowerCase();
+      let score = 0; const reasons = [];
+      AI_POSITIVE.forEach(k => { if (t.includes(k)) { score += 22; reasons.push(`Keyword “${k}” suggests AI`); }});
+      AI_NEGATIVE.forEach(k => { if (t.includes(k)) { score -= 10; reasons.push(`Keyword “${k}” suggests human capture`); }});
+      score = clamp(score, 0, 100);
+      return { score, reasons };
+    }
+
+    function mergeScores(parts) {
+      const score = clamp(parts.reduce((s,p) => s + (p.score ?? 0), 0), 0, 100);
+      const reasons = parts.flatMap(p => p.reasons || []);
+      return { score, reasons };
+    }
+
+    // ---------- Fetchers ----------
+    async function fetchOEmbed(videoUrl) {
+      const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`;
+      const res = await fetch(endpoint);
+      if (!res.ok) throw new Error('oEmbed not available for this URL');
+      return await res.json(); // title, author_name, thumbnail_url
+    }
+
+    async function fetchYouTubeSnippet(videoId, apiKey) {
+      const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${apiKey}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('YouTube API error');
+      const data = await res.json();
+      const item = data.items?.[0];
+      if (!item) throw new Error('Video not found');
+      return item.snippet; // title, description, tags, channelTitle, publishedAt
+    }
+
+    // ---------- UI logic ----------
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const urlInput = document.getElementById('ytUrl');
+
+    analyzeBtn.addEventListener('click', analyze);
+    urlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') analyze(); });
+
+    async function analyze() {
+      const url = urlInput.value.trim();
+      const vid = parseYouTubeId(url);
+      if (!vid) { alert('Please paste a valid YouTube video link'); return; }
+
+      const apiKey ="AIzaSyBrYX2gQIyKjI0a6cA8Nupkv8l_skFKs1U";
+      const resultCard = document.getElementById('resultCard');
+      const signals = document.getElementById('signals');
+      signals.innerHTML = '<div class="text-sm text-slate-500">Analyzing…</div>';
+      resultCard.classList.remove('hidden');
+
+      try {
+        // Always try oEmbed for quick metadata
+        const base = await fetchOEmbed(url);
+        const parts = [];
+        parts.push(scoreFromText(base.title));
+
+        let desc = '';
+        let channel = base.author_name || '';
+        let tags = [];
+
+        if (apiKey) {
+          try {
+            const snip = await fetchYouTubeSnippet(vid, apiKey);
+            desc = snip.description || '';
+            channel = snip.channelTitle || channel;
+            tags = snip.tags || [];
+            parts.push(scoreFromText(desc));
+            parts.push(scoreFromText(tags.join(' ')));
+          } catch (e) {
+            console.warn('API snippet fetch failed:', e);
+          }
+        }
+
+        // Slight penalty if channel name implies vlog/news/live (more human)
+        const chLower = (channel || '').toLowerCase();
+        if (/(vlog|official|news|live)/.test(chLower)) {
+          parts.push({ score: -5, reasons: ['Channel naming suggests human-made content']});
+        }
+
+        const merged = mergeScores(parts);
+
+        // Update UI
+        const verdict = verdictFromScore(merged.score);
+        const vb = document.getElementById('verdictBadge');
+        vb.className = `inline-flex items-center gap-2 text-xs font-semibold px-2.5 py-1.5 rounded-full ${verdict.tone}`;
+        vb.textContent = verdict.label;
+        setScore(merged.score);
+        document.getElementById('videoTitle').textContent = base.title || '';
+        document.getElementById('videoMeta').textContent = `${channel || 'Unknown channel'}`;
+        document.getElementById('confidenceBadge').textContent = `confidence: ${Math.round(50 + Math.min(merged.score, 100-merged.score)/2)}%`;
+
+        const bullet = (t) => `<li class='flex gap-2'><span class='mt-1 h-2 w-2 rounded-full bg-slate-400'></span><span>${t}</span></li>`;
+        const reasonsHtml = merged.reasons.length ? `<ul class='mt-2 space-y-1'>${merged.reasons.map(bullet).join('')}</ul>` : '<p class="text-slate-500">No strong signals detected. Title-only analysis used.</p>';
+        signals.innerHTML = `
+          <div class='text-sm'>
+            <div class='font-semibold'>Signals considered</div>
+            ${reasonsHtml}
+            <div class='mt-2 text-xs text-slate-500'>Tip: Add a YouTube API key in Settings to analyze description & tags.</div>
+          </div>`;
+
+        // Show player
+        const player = document.getElementById('playerWrap');
+        const iframe = document.getElementById('ytIframe');
+        iframe.src = `https://www.youtube.com/embed/${vid}`;
+        player.classList.remove('hidden');
+
+      } catch (err) {
+        console.error(err);
+        signals.innerHTML = `<p class='text-sm text-rose-600'>Error: ${err.message}</p>`;
+      }
+    }
+
+
+
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
